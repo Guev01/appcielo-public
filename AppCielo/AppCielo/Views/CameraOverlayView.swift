@@ -421,11 +421,23 @@ public struct CameraOverlayView: View {
         pulsePhase: Double
     ) {
         let pulseColor = Color(red: 0.72, green: 0.58, blue: 1.0)
+        let selectedId = viewModel.selectedMeteorShower?.id
 
         for shower in viewModel.activeMeteorShowers {
             let coord = viewModel.horizontalCoord(for: shower)
             let proj = viewModel.project(coord, in: size)
             guard proj.isInFront, isNearScreen(proj.point, size: size, margin: 90) else { continue }
+            let isSelected = (shower.id == selectedId)
+
+            if isSelected {
+                let haloRect = CGRect(
+                    x: proj.point.x - 18,
+                    y: proj.point.y - 18,
+                    width: 36,
+                    height: 36
+                )
+                context.stroke(Path(ellipseIn: haloRect), with: .color(.green.opacity(0.95)), lineWidth: 2)
+            }
 
             // Círculo pulsante del radiante
             let ringRadius = CGFloat(10.0 + pulsePhase * 16.0)
@@ -438,8 +450,8 @@ public struct CameraOverlayView: View {
             )
             context.stroke(
                 Path(ellipseIn: ringRect),
-                with: .color(pulseColor.opacity(ringAlpha)),
-                lineWidth: 1.5
+                with: .color((isSelected ? Color.green : pulseColor).opacity(ringAlpha)),
+                lineWidth: isSelected ? 2.0 : 1.5
             )
 
             // Icono estelar del radiante (8 puntas)
@@ -461,7 +473,7 @@ public struct CameraOverlayView: View {
 
             let label = Text("\(shower.spanishName) • ZHR \(shower.zhr)")
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundColor(Color(red: 0.86, green: 0.78, blue: 1.0))
+                .foregroundColor(isSelected ? .green : Color(red: 0.86, green: 0.78, blue: 1.0))
 
             drawShadowedText(
                 label,

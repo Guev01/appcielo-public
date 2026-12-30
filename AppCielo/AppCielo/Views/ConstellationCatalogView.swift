@@ -5,6 +5,7 @@ public struct ConstellationCatalogView: View {
         case all = "Todos"
         case constellations = "Constelaciones"
         case planets = "Planetas"
+        case showers = "Lluvias"
 
         var id: String { rawValue }
     }
@@ -21,10 +22,13 @@ public struct ConstellationCatalogView: View {
     public var body: some View {
         let sortedPlanets = sortedAndFilteredPlanets()
         let sortedConstellations = sortedAndFilteredConstellations()
+        let sortedShowers = sortedAndFilteredShowers()
         let visiblePlanetsCount = sortedPlanets.filter { $0.coord.altitudeDeg >= 0 }.count
         let visibleConstellationsCount = sortedConstellations.filter { $0.coord.altitudeDeg >= 0 }.count
+        let visibleShowersCount = sortedShowers.filter { $0.coord.altitudeDeg >= 0 }.count
 
         let showPlanetsSection = (selectedFilter == .all || selectedFilter == .planets) && !sortedPlanets.isEmpty
+        let showShowersSection = (selectedFilter == .all || selectedFilter == .showers) && !sortedShowers.isEmpty
         let showConstellationsSection = (selectedFilter == .all || selectedFilter == .constellations) && !sortedConstellations.isEmpty
 
         NavigationStack {
@@ -71,18 +75,29 @@ public struct ConstellationCatalogView: View {
                 .background(Color(red: 0.03, green: 0.05, blue: 0.10))
 
                 List {
-                    if !showPlanetsSection && !showConstellationsSection {
+                    if !showPlanetsSection && !showShowersSection && !showConstellationsSection {
                         ContentUnavailableView(
-                            onlyVisible ? "Sin objetos visibles" : "Sin resultados",
+                            onlyVisible ? "Sin objetos visibles" : (selectedFilter == .showers ? "Sin lluvias activas" : "Sin resultados"),
                             systemImage: onlyVisible ? "eye.slash" : "sparkles",
                             description: Text(
                                 onlyVisible
                                     ? "No hay objetos sobre el horizonte con el filtro actual."
-                                    : "No se encontraron objetos celestes para \"\(viewModel.searchQuery)\"."
+                                    : (selectedFilter == .showers
+                                        ? "No hay lluvias de estrellas activas para la fecha seleccionada."
+                                        : "No se encontraron objetos celestes para \"\(viewModel.searchQuery)\".")
                             )
                         )
                         .listRowBackground(Color.clear)
                     } else {
+                        if showShowersSection {
+                            Section("Lluvias activas (\(visibleShowersCount) visibles)") {
+                                ForEach(sortedShowers, id: \.shower.id) { item in
+                                    showerRow(item.shower, coord: item.coord)
+                                        .listRowBackground(Color(red: 0.07, green: 0.10, blue: 0.18))
+                                }
+                            }
+                        }
+
                         if showPlanetsSection {
                             Section("Planetas (\(visiblePlanetsCount) visibles)") {
                                 ForEach(sortedPlanets, id: \.planet.id) { item in
@@ -108,7 +123,7 @@ public struct ConstellationCatalogView: View {
             .background(Color(red: 0.03, green: 0.05, blue: 0.10).ignoresSafeArea())
             .navigationTitle("Catálogo Celeste")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $viewModel.searchQuery, prompt: "Buscar constelación o planeta...")
+            .searchable(text: $viewModel.searchQuery, prompt: "Buscar constelación, planeta o lluvia...")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if viewModel.hasGuidedTarget {
@@ -153,7 +168,81 @@ public struct ConstellationCatalogView: View {
         return items.sorted { $0.coord.altitudeDeg > $1.coord.altitudeDeg }
     }
 
+    private func sortedAndFilteredShowers() -> [(shower: MeteorShowerEntry, coord: HorizontalCoord)] {
+        let items = viewModel.filteredActiveMeteorShowers.compactMap { shower -> (shower: MeteorShowerEntry, coord: HorizontalCoord)? in
+            let coord = viewModel.horizontalCoord(for: shower)
+            if onlyVisible && coord.altitudeDeg < 0 {
+                return nil
+            }
+            return (shower, coord)
+        }
+        return items.sorted { $0.coord.altitudeDeg > $1.coord.altitudeDeg }
+    }
+
     // MARK: - Filas
+
+    private func showerRow(_ shower: MeteorShowerEntry, coord: HorizontalCoord) -> some View {
+        let isVisible = coord.altitudeDeg >= 0
+        let isSelected = viewModel.selectedMeteorShower?.id == shower.id
+        let cardinal = AstronomyMath.cardinalDirection(for: coord.azimuthDeg)
+
+        return HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(Color(red: 0.72, green: 0.58, blue: 1.0).opacity(0.22))
+                    .frame(width: 34, height: 34)
+                Image(systemName: "sparkles")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Color(red: 0.86, green: 0.78, blue: 1.0))
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(shower.spanishName)
+                        .font(.headline)
+                        .foregroundColor(.white)
+                    Text("(\(shower.name))")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.6))
+                }
+
+                HStack(spacing: 6) {
+                    Text("ZHR \(shower.zhr)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(Color(red: 0.86, green: 0.78, blue: 1.0))
+                    Text("•")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.4))
+                    Text(String(format: "%.0f km/s", shower.velocityKmS))
+                        .font(.caption.monospacedDigit())
+                        .foregroundColor(.white.opacity(0.75))
+                }
+
+                Text(String(format: "%@ • %@ • Alt %+.0f°", isVisible ? "Visible" : "Bajo horizonte", cardinal, coord.altitudeDeg))
+                    .font(.caption2.weight(.medium))
+                    .foregroundColor(isVisible ? .green : .orange.opacity(0.9))
+            }
+
+            Spacer(minLength: 8)
+
+            Button {
+                viewModel.selectMeteorShower(shower)
+                dismiss()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "location.north.fill")
+                    Text(isSelected ? "Guiando" : "Guiar")
+                }
+                .font(.caption.weight(.bold))
+                .foregroundColor(.black)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(isSelected ? Color.green : Color.cyan, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 4)
+    }
 
     private func planetRow(_ planet: PlanetEntry, coord: HorizontalCoord, position: PlanetPosition?) -> some View {
         let altitudeDeg = coord.altitudeDeg

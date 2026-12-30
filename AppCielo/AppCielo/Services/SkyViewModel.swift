@@ -34,6 +34,7 @@ public final class SkyViewModel: ObservableObject {
     // MARK: - Catálogo y guía
     @Published public var selectedConstellation: ConstellationEntry?
     @Published public var selectedPlanet: PlanetEntry?
+    @Published public var selectedMeteorShower: MeteorShowerEntry?
     @Published public var searchQuery: String = ""
 
     // MARK: - Telemetría en vivo
@@ -142,27 +143,48 @@ public final class SkyViewModel: ObservableObject {
         }
     }
 
+    public var filteredActiveMeteorShowers: [MeteorShowerEntry] {
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return activeMeteorShowers
+        }
+        let query = trimmed.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        return activeMeteorShowers.filter { shower in
+            shower.spanishName.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).contains(query) ||
+            shower.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).contains(query)
+        }
+    }
+
     public var guidedTargetTitle: String? {
-        selectedConstellation?.spanishName ?? selectedPlanet?.spanishName
+        selectedConstellation?.spanishName ?? selectedPlanet?.spanishName ?? selectedMeteorShower?.spanishName
     }
 
     public var hasGuidedTarget: Bool {
-        selectedConstellation != nil || selectedPlanet != nil
+        selectedConstellation != nil || selectedPlanet != nil || selectedMeteorShower != nil
     }
 
     public func selectConstellation(_ constellation: ConstellationEntry?) {
         selectedPlanet = nil
+        selectedMeteorShower = nil
         selectedConstellation = constellation
     }
 
     public func selectPlanet(_ planet: PlanetEntry?) {
         selectedConstellation = nil
+        selectedMeteorShower = nil
         selectedPlanet = planet
+    }
+
+    public func selectMeteorShower(_ shower: MeteorShowerEntry?) {
+        selectedConstellation = nil
+        selectedPlanet = nil
+        selectedMeteorShower = shower
     }
 
     public func clearGuidedTarget() {
         selectedConstellation = nil
         selectedPlanet = nil
+        selectedMeteorShower = nil
     }
 
     public func guidedTargetCoord() -> HorizontalCoord? {
@@ -171,6 +193,9 @@ public final class SkyViewModel: ObservableObject {
         }
         if let planet = selectedPlanet {
             return horizontalCoord(for: planet)
+        }
+        if let shower = selectedMeteorShower {
+            return horizontalCoord(for: shower)
         }
         return nil
     }

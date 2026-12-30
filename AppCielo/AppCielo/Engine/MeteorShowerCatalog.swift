@@ -1,6 +1,6 @@
 import Foundation
 
-public struct MeteorShowerEntry: Identifiable, Sendable {
+public struct MeteorShowerEntry: Identifiable, Sendable, Hashable {
     public let id: String
     public let name: String
     public let spanishName: String
